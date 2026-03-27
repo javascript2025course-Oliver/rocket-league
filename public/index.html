@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rocket League 3D</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@400;600&display=swap');
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:#000;font-family:'Rajdhani',sans-serif;color:#fff;overflow:hidden;user-select:none}
+  #canvas{display:block;width:100vw;height:100vh}
+
+  /* ── HUD ── */
+  #hud{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:10}
+  #scoreboard{
+    position:absolute;top:16px;left:50%;transform:translateX(-50%);
+    background:rgba(0,0,0,0.75);border:2px solid rgba(255,255,255,0.15);
+    border-radius:12px;padding:10px 32px;display:flex;align-items:center;gap:24px;
+    backdrop-filter:blur(8px);
+  }
+  .team-score{font-family:'Orbitron',sans-serif;font-size:2.2rem;font-weight:900;letter-spacing:2px}
+  .team-score.blue{color:#4db8ff;text-shadow:0 0 12px #4db8ff80}
+  .team-score.orange{color:#ff8c00;text-shadow:0 0 12px #ff8c0080}
+  .score-sep{font-family:'Orbitron',sans-serif;font-size:1.4rem;color:#ffffff60}
+  
+  #boost-bar{
+    position:absolute;bottom:40px;right:40px;
+    display:flex;flex-direction:column;align-items:center;gap:6px;
+  }
+  .boost-label{font-family:'Orbitron',sans-serif;font-size:0.65rem;letter-spacing:3px;color:#ff9800;opacity:0.85}
+  .boost-ring{
+    width:72px;height:72px;border-radius:50%;
+    background:conic-gradient(#ff9800 0%, transparent 0%);
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 0 20px #ff980040;
+    position:relative;
+  }
+  .boost-ring::before{
+    content:'';position:absolute;inset:6px;border-radius:50%;
+    background:#0a0a0a;
+  }
+  .boost-val{position:relative;z-index:1;font-family:'Orbitron',sans-serif;font-size:1.1rem;font-weight:700;color:#ff9800}
+
+  #speedometer{
+    position:absolute;bottom:40px;left:40px;
+    display:flex;flex-direction:column;align-items:center;gap:4px;
+  }
+  .speed-val{font-family:'Orbitron',sans-serif;font-size:2.4rem;font-weight:900;color:#fff;text-shadow:0 0 8px rgba(255,255,255,0.4)}
+  .speed-unit{font-family:'Orbitron',sans-serif;font-size:0.6rem;letter-spacing:3px;color:rgba(255,255,255,0.5)}
+
+  #crosshair{
+    position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+    width:16px;height:16px;opacity:0.5;
+  }
+  #crosshair::before,#crosshair::after{
+    content:'';position:absolute;background:#fff;border-radius:2px;
+  }
+  #crosshair::before{width:2px;height:100%;left:50%;transform:translateX(-50%)}
+  #crosshair::after{height:2px;width:100%;top:50%;transform:translateY(-50%)}
+
+  #chat-box{
+    position:absolute;bottom:130px;left:20px;width:280px;
+    display:flex;flex-direction:column;gap:4px;
+    pointer-events:all;
+  }
+  #chat-messages{max-height:140px;overflow:hidden;display:flex;flex-direction:column;gap:3px;justify-content:flex-end}
+  .chat-msg{
+    background:rgba(0,0,0,0.6);border-radius:6px;padding:4px 10px;
+    font-size:0.85rem;animation:fadeMsg 8s forwards;
+  }
+  .chat-name.blue{color:#4db8ff}.chat-name.orange{color:#ff8c00}
+  @keyframes fadeMsg{0%,80%{opacity:1}100%{opacity:0}}
+  #chat-input-row{display:flex;gap:6px;margin-top:4px}
+  #chat-input{
+    flex:1;background:rgba(0,0,0,0.7);border:1px solid rgba(255,255,255,0.2);
+    border-radius:6px;padding:6px 10px;color:#fff;font-family:'Rajdhani',sans-serif;font-size:0.9rem;
+    outline:none;
+  }
+  #chat-send{
+    background:#ffffff20;border:1px solid rgba(255,255,255,0.2);
+    border-radius:6px;padding:6px 12px;color:#fff;cursor:pointer;font-size:0.85rem;
+    pointer-events:all;
+  }
+
+  #goal-banner{
+    position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+    font-family:'Orbitron',sans-serif;font-size:5rem;font-weight:900;
+    letter-spacing:8px;text-align:center;
+    text-shadow:0 0 30px currentColor;
+    opacity:0;transition:opacity 0.3s;pointer-events:none;
+    display:none;
+  }
+  #goal-banner.show{display:block;opacity:1}
+  #goal-banner.blue{color:#4db8ff}
+  #goal-banner.orange{color:#ff8c00}
+
+  #player-list{
+    position:absolute;top:80px;right:16px;
+    background:rgba(0,0,0,0.7);border:1px solid rgba(255,255,255,0.1);
+    border-radius:10px;padding:10px 16px;min-width:180px;
+    backdrop-filter:blur(6px);
+  }
+  .pl-title{font-family:'Orbitron',sans-serif;font-size:0.6rem;letter-spacing:3px;color:rgba(255,255,255,0.4);margin-bottom:8px}
+  .pl-entry{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:0.85rem;margin-bottom:4px}
+  .pl-name.blue{color:#4db8ff}.pl-name.orange{color:#ff8c00}
+  .pl-boost{font-size:0.75rem;color:#ff9800;font-family:'Orbitron',sans-serif}
+
+  #minimap{
+    position:absolute;bottom:40px;left:50%;transform:translateX(-50%);
+    width:120px;height:80px;border:1px solid rgba(255,255,255,0.15);border-radius:6px;
+    background:rgba(0,0,0,0.6);overflow:hidden;
+  }
+  #minimap-canvas{width:100%;height:100%}
+
+  /* ── MENU ── */
+  #menu{
+    position:fixed;inset:0;background:radial-gradient(ellipse at center, #0d1b2a 0%, #050a0f 100%);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;
+    z-index:100;
+  }
+  .menu-title{
+    font-family:'Orbitron',sans-serif;font-size:4rem;font-weight:900;
+    background:linear-gradient(135deg,#4db8ff,#ff8c00);
+    -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+    letter-spacing:4px;text-align:center;
+    filter:drop-shadow(0 0 20px rgba(77,184,255,0.3));
+  }
+  .menu-sub{font-size:1rem;color:rgba(255,255,255,0.4);letter-spacing:6px;text-transform:uppercase;margin-top:-16px}
+  .menu-card{
+    background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);
+    border-radius:16px;padding:28px 36px;display:flex;flex-direction:column;gap:16px;
+    width:360px;backdrop-filter:blur(12px);
+  }
+  .menu-row{display:flex;flex-direction:column;gap:6px}
+  .menu-label{font-size:0.75rem;letter-spacing:3px;color:rgba(255,255,255,0.4);text-transform:uppercase}
+  .menu-input,.menu-select{
+    background:rgba(0,0,0,0.4);border:1px solid rgba(255,255,255,0.15);
+    border-radius:8px;padding:10px 14px;color:#fff;font-family:'Rajdhani',sans-serif;
+    font-size:1rem;outline:none;width:100%;
+    transition:border-color 0.2s;
+  }
+  .menu-input:focus,.menu-select:focus{border-color:rgba(77,184,255,0.5)}
+  .menu-select option{background:#0d1b2a}
+  .team-buttons{display:flex;gap:8px}
+  .team-btn{
+    flex:1;padding:10px;border:2px solid transparent;border-radius:8px;
+    background:rgba(0,0,0,0.3);color:rgba(255,255,255,0.5);cursor:pointer;
+    font-family:'Rajdhani',sans-serif;font-size:1rem;font-weight:600;letter-spacing:2px;
+    transition:all 0.2s;
+  }
+  .team-btn.blue.active{border-color:#4db8ff;color:#4db8ff;background:rgba(77,184,255,0.1);box-shadow:0 0 12px rgba(77,184,255,0.3)}
+  .team-btn.orange.active{border-color:#ff8c00;color:#ff8c00;background:rgba(255,140,0,0.1);box-shadow:0 0 12px rgba(255,140,0,0.3)}
+  .play-btn{
+    background:linear-gradient(135deg,#4db8ff,#0066cc);border:none;border-radius:10px;
+    padding:14px;color:#fff;font-family:'Orbitron',sans-serif;font-size:1rem;font-weight:700;
+    letter-spacing:3px;cursor:pointer;transition:all 0.2s;text-transform:uppercase;
+    box-shadow:0 4px 20px rgba(77,184,255,0.3);
+  }
+  .play-btn:hover{transform:translateY(-2px);box-shadow:0 6px 28px rgba(77,184,255,0.5)}
+  .play-btn:active{transform:translateY(0)}
+
+  /* ── CONTROLS SCREEN ── */
+  #controls-screen{
+    position:fixed;inset:0;background:rgba(0,0,0,0.95);
+    display:none;flex-direction:column;align-items:center;justify-content:center;gap:20px;
+    z-index:200;overflow-y:auto;padding:20px;
+  }
+  #controls-screen.show{display:flex}
+  .ctrl-title{font-family:'Orbitron',sans-serif;font-size:2rem;font-weight:900;color:#4db8ff;letter-spacing:4px}
+  .ctrl-grid{
+    display:grid;grid-template-columns:repeat(2,1fr);gap:12px;width:min(700px,95vw);
+    max-height:60vh;overflow-y:auto;padding-right:4px;
+  }
+  .ctrl-card{
+    background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);
+    border-radius:10px;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;
+  }
+  .ctrl-action{font-size:0.9rem;color:rgba(255,255,255,0.7)}
+  .ctrl-key-btn{
+    background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.2);
+    border-radius:6px;padding:6px 14px;font-family:'Orbitron',sans-serif;font-size:0.75rem;
+    color:#fff;cursor:pointer;transition:all 0.2s;min-width:80px;text-align:center;
+    position:relative;
+  }
+  .ctrl-key-btn.listening{border-color:#ff9800;color:#ff9800;animation:pulse 0.8s infinite alternate}
+  @keyframes pulse{from{box-shadow:0 0 0 rgba(255,152,0,0.4)}to{box-shadow:0 0 12px rgba(255,152,0,0.7)}}
+  .close-btn{
+    background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.2);
+    border-radius:8px;padding:10px 32px;color:#fff;cursor:pointer;
+    font-family:'Orbitron',sans-serif;font-size:0.8rem;letter-spacing:3px;
+    transition:all 0.2s;
+  }
+  .close-btn:hover{background:rgba(255,255,255,0.15)}
+  .ctrl-note{font-size:0.8rem;color:rgba(255,255,255,0.3);text-align:center}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<!-- HUD -->
+<div id="hud" style="display:none">
+  <div id="scoreboard">
+    <span class="team-score blue" id="score-blue">0</span>
+    <span class="score-sep">:</span>
+    <span class="team-score orange" id="score-orange">0</span>
+  </div>
+
+  <div id="goal-banner"></div>
+  <div id="crosshair"></div>
+
+  <div id="boost-bar">
+    <div class="boost-label">BOOST</div>
+    <div class="boost-ring" id="boost-ring">
+      <span class="boost-val" id="boost-val">50</span>
+    </div>
+  </div>
+
+  <div id="speedometer">
+    <div class="speed-val" id="speed-val">0</div>
+    <div class="speed-unit">KM/H</div>
+  </div>
+
+  <div id="chat-box">
+    <div id="chat-messages"></div>
+    <div id="chat-input-row">
+      <input id="chat-input" type="text" placeholder="Press T to chat..." maxlength="80">
+      <button id="chat-send" onclick="sendChat()">↵</button>
+    </div>
+  </div>
+
+  <div id="player-list">
+    <div class="pl-title">Players</div>
+    <div id="pl-entries"></div>
+  </div>
+
+  <div id="minimap">
+    <canvas id="minimap-canvas"></canvas>
+  </div>
+</div>
+
+<!-- Menu -->
+<div id="menu">
+  <div>
+    <div class="menu-title">ROCKET LEAGUE</div>
+    <div class="menu-sub">3D Multiplayer</div>
+  </div>
+  <div class="menu-card">
+    <div class="menu-row">
+      <div class="menu-label">Your Name</div>
+      <input class="menu-input" id="m-name" type="text" placeholder="Player" maxlength="16">
+    </div>
+    <div class="menu-row">
+      <div class="menu-label">Room Code</div>
+      <input class="menu-input" id="m-room" type="text" placeholder="room1" maxlength="20" value="room1">
+    </div>
+    <div class="menu-row">
+      <div class="menu-label">Team</div>
+      <div class="team-buttons">
+        <button class="team-btn blue active" id="btn-blue" onclick="selectTeam('blue')">🔵 BLUE</button>
+        <button class="team-btn orange" id="btn-orange" onclick="selectTeam('orange')">🟠 ORANGE</button>
+      </div>
+    </div>
+    <button class="play-btn" onclick="joinGame()">PLAY NOW</button>
+    <button class="close-btn" style="text-align:center" onclick="showControls()">⚙ CONTROLS</button>
+  </div>
+</div>
+
+<!-- Controls Screen -->
+<div id="controls-screen">
+  <div class="ctrl-title">⚙ CONTROLS</div>
+  <div class="ctrl-note">Click any button then press a key to rebind</div>
+  <div class="ctrl-grid" id="ctrl-grid"></div>
+  <button class="close-btn" onclick="hideControls()">CLOSE</button>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ══════════════════════════════════════════════════════════════════
+// CONTROLS SYSTEM
+// ══════════════════════════════════════════════════════════════════
+const DEFAULT_BINDINGS = {
+  throttle:    { key: 'KeyW',      label: 'Throttle / Forward' },
+  brake:       { key: 'KeyS',      label: 'Brake / Reverse' },
+  steerLeft:   { key: 'KeyA',      label: 'Steer Left' },
+  steerRight:  { key: 'KeyD',      label: 'Steer Right' },
+  boost:       { key: 'ShiftLeft', label: 'Boost' },
+  jump:        { key: 'Space',     label: 'Jump / Dodge' },
+  handbrake:   { key: 'KeyX',      label: 'Handbrake / Powerslide' },
+  pitchUp:     { key: 'ArrowUp',   label: 'Pitch Up (Air)' },
+  pitchDown:   { key: 'ArrowDown', label: 'Pitch Down (Air)' },
+  rollLeft:    { key: 'KeyQ',      label: 'Roll Left (Air)' },
+  rollRight:   { key: 'KeyE',      label: 'Roll Right (Air)' },
+  yawLeft:     { key: 'ArrowLeft', label: 'Yaw Left (Air)' },
+  yawRight:    { key: 'ArrowRight',label: 'Yaw Right (Air)' },
+  camToggle:   { key: 'KeyV',      label: 'Camera Toggle (Ball/Car)' },
+  camUp:       { key: 'KeyI',      label: 'Camera Up' },
+  camDown:     { key: 'KeyK',      label: 'Camera Down' },
+  rearCam:     { key: 'KeyR',      label: 'Rear Camera' },
+  scoreboard:  { key: 'Tab',       label: 'Show Scoreboard' },
+  chat:        { key: 'KeyT',      label: 'Open Chat' },
+  resetPos:    { key: 'Delete',    label: 'Reset Position' },
+};
+
+let bindings = {};
+try { bindings = JSON.parse(localStorage.getItem('rl_bindings') || '{}'); } catch(e){}
+for (const [k,v] of Object.entries(DEFAULT_BINDINGS)) {
+  if (!bindings[k]) bindings[k] = v.key;
+}
+function saveBindings() { localStorage.setItem('rl_bindings', JSON.stringify(bindings)); }
+
+let listeningFor = null;
+function showControls() {
+  const grid = document.getElementById('ctrl-grid');
+  grid.innerHTML = '';
+  for (const [action, def] of Object.entries(DEFAULT_BINDINGS)) {
+    const card = document.createElement('div');
+    card.className = 'ctrl-card';
+    const keyStr = formatKey(bindings[action] || def.key);
+    card.innerHTML = `<span class="ctrl-action">${def.label}</span>
+      <button class="ctrl-key-btn" id="kbtn-${action}" onclick="listenKey('${action}')">${keyStr}</button>`;
+    grid.appendChild(card);
+  }
+  document.getElementById('controls-screen').classList.add('show');
+}
+function hideControls() { document.getElementById('controls-screen').classList.remove('show'); listeningFor = null; }
+function listenKey(action) {
+  listeningFor = action;
+  const btn = document.getElementById(`kbtn-${action}`);
+  btn.textContent = '...';
+  btn.classList.add('listening');
+}
+document.addEventListener('keydown', (e) => {
+  if (listeningFor) {
+    e.preventDefault();
+    bindings[listeningFor] = e.code;
+    saveBindings();
+    const btn = document.getElementById(`kbtn-${listeningFor}`);
+    if (btn) { btn.textContent = formatKey(e.code); btn.classList.remove('listening'); }
+    listeningFor = null;
+    return;
+  }
+});
+function formatKey(code) {
+  const map = {
+    'ShiftLeft':'L-Shift','ShiftRight':'R-Shift','Space':'Space','ArrowUp':'↑','ArrowDown':'↓',
+    'ArrowLeft':'←','ArrowRight':'→','ControlLeft':'L-Ctrl','AltLeft':'L-Alt','Tab':'Tab',
+    'Delete':'Del','Backspace':'Back','Enter':'Enter',
+  };
+  if (map[code]) return map[code];
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  return code;
+}
+
+// ══════════════════════════════════════════════════════════════════
+// GAME STATE
+// ══════════════════════════════════════════════════════════════════
+let socket, myId, myTeam, myName, selectedTeam = 'blue';
+let gameState = { ball: null, players: {}, score: { blue: 0, orange: 0 } };
+let chatOpen = false;
+
+function selectTeam(t) {
+  selectedTeam = t;
+  document.getElementById('btn-blue').classList.toggle('active', t === 'blue');
+  document.getElementById('btn-orange').classList.toggle('active', t === 'orange');
+}
+
+function joinGame() {
+  const name = document.getElementById('m-name').value.trim() || 'Player';
+  const room = document.getElementById('m-room').value.trim() || 'room1';
+  myName = name;
+  myTeam = selectedTeam;
+
+  socket = io();
+  socket.on('connect', () => {
+    socket.emit('join', { roomId: room, team: selectedTeam, name });
+  });
+
+  socket.on('joined', (data) => {
+    myId = data.playerId;
+    myTeam = data.team;
+    gameState.score = data.score;
+    gameState.ball = data.ball;
+    gameState.players = data.players || {};
+    document.getElementById('menu').style.display = 'none';
+    document.getElementById('hud').style.display = 'block';
+    startThreeJS();
+  });
+
+  socket.on('state', (state) => {
+    gameState = state;
+    updateHUD();
+  });
+
+  socket.on('goal', ({ scorer, score }) => {
+    gameState.score = score;
+    document.getElementById('score-blue').textContent = score.blue;
+    document.getElementById('score-orange').textContent = score.orange;
+    showGoalBanner(scorer);
+  });
+
+  socket.on('playerJoined', (data) => {
+    gameState.players[data.id] = data;
+    updatePlayerList();
+  });
+
+  socket.on('playerLeft', (id) => {
+    delete gameState.players[id];
+    updatePlayerList();
+  });
+
+  socket.on('chat', ({ name, msg }) => {
+    const team = gameState.players[socket.id]?.team || 'blue';
+    addChatMsg(name, msg, team);
+  });
+}
+
+// ══════════════════════════════════════════════════════════════════
+// INPUT
+// ══════════════════════════════════════════════════════════════════
+const keys = {};
+let inputInterval = null;
+let prevJumpState = false;
+let jumpCooldown = 0;
+let airActions = { pitching: false, yawing: false, rolling: false };
+
+document.addEventListener('keydown', (e) => {
+  if (listeningFor) return;
+  if (e.code === 'Tab') e.preventDefault();
+  if (chatOpen) return;
+  if (e.code === bindings.chat) { openChat(); return; }
+  keys[e.code] = true;
+});
+document.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+function keyPressed(action) { return keys[bindings[action]] === true; }
+
+function gatherInput() {
+  if (!socket || !myId) return;
+
+  const throttleRaw = (keyPressed('throttle') ? 1 : 0) - (keyPressed('brake') ? 1 : 0);
+  const steerRaw = (keyPressed('steerRight') ? 1 : 0) - (keyPressed('steerLeft') ? 1 : 0);
+  const pitchRaw = (keyPressed('pitchDown') ? 1 : 0) - (keyPressed('pitchUp') ? 1 : 0);
+  const yawRaw = (keyPressed('yawRight') ? 1 : 0) - (keyPressed('yawLeft') ? 1 : 0);
+  const rollRaw = (keyPressed('rollRight') ? 1 : 0) - (keyPressed('rollLeft') ? 1 : 0);
+  const jumpNow = keyPressed('jump');
+  const jumpPressed = jumpNow && !prevJumpState && jumpCooldown <= 0;
+  prevJumpState = jumpNow;
+  if (jumpCooldown > 0) jumpCooldown--;
+
+  const dodgeDir = { x: steerRaw, z: -throttleRaw };
+
+  const input = {
+    throttle: throttleRaw,
+    steer: steerRaw,
+    pitch: pitchRaw,
+    yaw: yawRaw,
+    roll: rollRaw,
+    jump: jumpPressed,
+    boost: keyPressed('boost'),
+    handbrake: keyPressed('handbrake'),
+    dodgeDir
+  };
+
+  if (jumpPressed) jumpCooldown = 6;
+  socket.emit('input', input);
+}
+
+function startInputLoop() {
+  if (inputInterval) clearInterval(inputInterval);
+  inputInterval = setInterval(gatherInput, 1000 / 60);
+}
+
+// ══════════════════════════════════════════════════════════════════
+// THREE.JS RENDERER
+// ══════════════════════════════════════════════════════════════════
+let renderer, scene, camera, clock;
+let carMeshes = {}, ballMesh, arenaGroup;
+let camMode = 'ball'; // ball | car | rear
+let camOffset = { x: 0, y: 5, z: -12 };
+let animFrame;
+
+const ARENA = { W: 82, H: 20, D: 102 };
+
+function startThreeJS() {
+  const canvas = document.getElementById('canvas');
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.2;
+
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x08121e);
+  scene.fog = new THREE.Fog(0x08121e, 60, 160);
+
+  clock = new THREE.Clock();
+
+  camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 500);
+  camera.position.set(0, 10, -20);
+
+  buildArena();
+  buildBall();
+  addLights();
+  startInputLoop();
+  setupKeyEvents();
+
+  window.addEventListener('resize', () => {
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+  });
+
+  animate();
+}
+
+function buildArena() {
+  arenaGroup = new THREE.Group();
+
+  // Floor
+  const floorGeo = new THREE.PlaneGeometry(ARENA.W, ARENA.D);
+  const floorMat = new THREE.MeshLambertMaterial({ color: 0x1a3a1a });
+  const floor = new THREE.Mesh(floorGeo, floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  arenaGroup.add(floor);
+
+  // Field lines
+  const lineMat = new THREE.LineBasicMaterial({ color: 0x4a8a4a, opacity: 0.7, transparent: true });
+  const addLine = (pts) => {
+    const geo = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(...p)));
+    arenaGroup.add(new THREE.Line(geo, lineMat));
+  };
+  // Center circle
+  const circPts = [];
+  for (let i = 0; i <= 64; i++) {
+    const a = (i / 64) * Math.PI * 2;
+    circPts.push([Math.cos(a) * 10, 0.05, Math.sin(a) * 10]);
+  }
+  addLine(circPts);
+  // Center line
+  addLine([[-ARENA.W/2, 0.05, 0], [ARENA.W/2, 0.05, 0]]);
+  // Half lines
+  addLine([[0, 0.05, -ARENA.D/2], [0, 0.05, ARENA.D/2]]);
+
+  // Walls
+  const wallMat = new THREE.MeshLambertMaterial({ color: 0x1e2a3a, transparent: true, opacity: 0.85, side: THREE.BackSide });
+  const ceilMat = new THREE.MeshLambertMaterial({ color: 0x0f1a28, transparent: true, opacity: 0.5 });
+
+  const addWall = (geo, pos, rot) => {
+    const m = new THREE.Mesh(geo, wallMat);
+    m.position.set(...pos);
+    if (rot) m.rotation.set(...rot);
+    arenaGroup.add(m);
+  };
+  // Side walls
+  addWall(new THREE.PlaneGeometry(ARENA.D, ARENA.H), [ARENA.W/2, ARENA.H/2, 0], [0, -Math.PI/2, 0]);
+  addWall(new THREE.PlaneGeometry(ARENA.D, ARENA.H), [-ARENA.W/2, ARENA.H/2, 0], [0, Math.PI/2, 0]);
+  // Ceiling
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(ARENA.W, ARENA.D), ceilMat);
+  ceil.rotation.x = Math.PI / 2;
+  ceil.position.y = ARENA.H;
+  arenaGroup.add(ceil);
+
+  // Back walls with goal cutouts
+  buildBackWallWithGoal(ARENA.D / 2, false);  // Orange end (positive Z)
+  buildBackWallWithGoal(-ARENA.D / 2, true);   // Blue end (negative Z)
+
+  // Goals
+  buildGoal(ARENA.D / 2, 0xff6600);
+  buildGoal(-ARENA.D / 2, 0x0066ff);
+
+  // Boost pad indicators
+  const boostPositions = [
+    [ARENA.W/2-6, 0.1, ARENA.D/2-10], [-ARENA.W/2+6, 0.1, ARENA.D/2-10],
+    [ARENA.W/2-6, 0.1, -ARENA.D/2+10], [-ARENA.W/2+6, 0.1, -ARENA.D/2+10],
+    [ARENA.W/2-6, 0.1, 0], [-ARENA.W/2+6, 0.1, 0],
+    [0, 0.1, ARENA.D/2-20], [0, 0.1, -ARENA.D/2+20],
+  ];
+  const smallBoostPos = [
+    [16, 0.1, 20], [-16, 0.1, 20], [16, 0.1, -20], [-16, 0.1, -20],
+    [0, 0.1, 30], [0, 0.1, -30], [20, 0.1, 0], [-20, 0.1, 0],
+  ];
+  const padMat = new THREE.MeshBasicMaterial({ color: 0xffaa00, transparent: true, opacity: 0.6 });
+  const padGeo = new THREE.CylinderGeometry(2.5, 2.5, 0.05, 16);
+  const smallPadGeo = new THREE.CylinderGeometry(1.2, 1.2, 0.05, 12);
+  const smallPadMat = new THREE.MeshBasicMaterial({ color: 0xffdd44, transparent: true, opacity: 0.5 });
+  for (const p of boostPositions) {
+    const pad = new THREE.Mesh(padGeo, padMat); pad.position.set(...p); arenaGroup.add(pad);
+  }
+  for (const p of smallBoostPos) {
+    const pad = new THREE.Mesh(smallPadGeo, smallPadMat); pad.position.set(...p); arenaGroup.add(pad);
+  }
+
+  scene.add(arenaGroup);
+}
+
+function buildBackWallWithGoal(z, flip) {
+  // Simple back wall — no geometry cuts in three.js, just draw panels around goal
+  const goalW = 9, goalH = 6.5;
+  const wallMat = new THREE.MeshLambertMaterial({ color: 0x1e2a3a, transparent: true, opacity: 0.85 });
+  const dir = flip ? -1 : 1;
+
+  // Left panel
+  const leftW = (ARENA.W / 2 - goalW);
+  const leftGeo = new THREE.PlaneGeometry(leftW, ARENA.H);
+  const left = new THREE.Mesh(leftGeo, wallMat);
+  left.position.set(-(ARENA.W/2 - leftW/2), ARENA.H/2, z);
+  left.rotation.y = flip ? 0 : Math.PI;
+  scene.add(left);
+
+  const right = new THREE.Mesh(leftGeo, wallMat);
+  right.position.set(ARENA.W/2 - leftW/2, ARENA.H/2, z);
+  right.rotation.y = flip ? 0 : Math.PI;
+  scene.add(right);
+
+  // Top panel
+  const topGeo = new THREE.PlaneGeometry(goalW * 2, ARENA.H - goalH);
+  const top = new THREE.Mesh(topGeo, wallMat);
+  top.position.set(0, goalH + (ARENA.H - goalH) / 2, z);
+  top.rotation.y = flip ? 0 : Math.PI;
+  scene.add(top);
+}
+
+function buildGoal(z, color) {
+  const mat = new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.3, side: THREE.DoubleSide });
+  const wireMat = new THREE.LineBasicMaterial({ color, opacity: 0.7, transparent: true });
+
+  // Net back
+  const netGeo = new THREE.PlaneGeometry(18, 6.5);
+  const net = new THREE.Mesh(netGeo, mat);
+  net.position.set(0, 3.25, z + (z > 0 ? 5 : -5));
+  scene.add(net);
+
+  // Goal posts (tubes)
+  const postMat = new THREE.MeshLambertMaterial({ color: 0xffffff, metalness: 0.8 });
+  const postGeo = new THREE.CylinderGeometry(0.15, 0.15, 6.5, 8);
+  const post1 = new THREE.Mesh(postGeo, postMat);
+  post1.position.set(-9, 3.25, z);
+  scene.add(post1);
+  const post2 = post1.clone();
+  post2.position.set(9, 3.25, z);
+  scene.add(post2);
+
+  // Crossbar
+  const crossGeo = new THREE.CylinderGeometry(0.15, 0.15, 18, 8);
+  const cross = new THREE.Mesh(crossGeo, postMat);
+  cross.rotation.z = Math.PI / 2;
+  cross.position.set(0, 6.5, z);
+  scene.add(cross);
+}
+
+function buildBall() {
+  const geo = new THREE.SphereGeometry(1.2, 32, 32);
+  const mat = new THREE.MeshPhongMaterial({
+    color: 0xffffff,
+    emissive: 0x222222,
+    shininess: 120,
+  });
+  ballMesh = new THREE.Mesh(geo, mat);
+  ballMesh.castShadow = true;
+  scene.add(ballMesh);
+
+  // Ball glow
+  const glowGeo = new THREE.SphereGeometry(1.4, 16, 16);
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0xaaaaff, transparent: true, opacity: 0.08 });
+  const glow = new THREE.Mesh(glowGeo, glowMat);
+  ballMesh.add(glow);
+}
+
+function getOrCreateCarMesh(id, team) {
+  if (carMeshes[id]) return carMeshes[id];
+
+  const color = team === 'blue' ? 0x1e88e5 : 0xf57c00;
+  const glowColor = team === 'blue' ? 0x4db8ff : 0xff8c00;
+
+  const group = new THREE.Group();
+
+  // Car body
+  const bodyGeo = new THREE.BoxGeometry(4, 1.2, 5);
+  const bodyMat = new THREE.MeshPhongMaterial({ color, shininess: 80, emissive: color, emissiveIntensity: 0.2 });
+  const body = new THREE.Mesh(bodyGeo, bodyMat);
+  body.position.y = 0.3;
+  body.castShadow = true;
+  group.add(body);
+
+  // Cockpit
+  const cockpitGeo = new THREE.BoxGeometry(2.8, 0.8, 2.5);
+  const cockpitMat = new THREE.MeshPhongMaterial({ color: 0x111111, transparent: true, opacity: 0.7 });
+  const cockpit = new THREE.Mesh(cockpitGeo, cockpitMat);
+  cockpit.position.set(0, 1.1, -0.3);
+  group.add(cockpit);
+
+  // Wheels
+  const wheelGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.4, 16);
+  const wheelMat = new THREE.MeshPhongMaterial({ color: 0x222222 });
+  const wheelPos = [[-2.1,-0.3,1.8],[2.1,-0.3,1.8],[-2.1,-0.3,-1.8],[2.1,-0.3,-1.8]];
+  for (const p of wheelPos) {
+    const w = new THREE.Mesh(wheelGeo, wheelMat);
+    w.position.set(...p);
+    w.rotation.z = Math.PI / 2;
+    w.castShadow = true;
+    group.add(w);
+  }
+
+  // Boost flame (hidden by default)
+  const flameGeo = new THREE.ConeGeometry(0.5, 2, 8);
+  const flameMat = new THREE.MeshBasicMaterial({ color: glowColor, transparent: true, opacity: 0.8 });
+  const flame = new THREE.Mesh(flameGeo, flameMat);
+  flame.position.set(0, 0.3, 2.8);
+  flame.rotation.x = Math.PI / 2;
+  flame.visible = false;
+  flame.name = 'flame';
+  group.add(flame);
+
+  // Name label sprite
+  const canvas2 = document.createElement('canvas');
+  canvas2.width = 256; canvas2.height = 64;
+  const ctx = canvas2.getContext('2d');
+  ctx.fillStyle = team === 'blue' ? '#4db8ff' : '#ff8c00';
+  ctx.font = 'bold 28px Orbitron, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(id === myId ? '★ YOU' : (gameState.players[id]?.name || id.slice(0,6)), 128, 40);
+  const tex = new THREE.CanvasTexture(canvas2);
+  const spriteMat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+  const sprite = new THREE.Sprite(spriteMat);
+  sprite.position.y = 2.5;
+  sprite.scale.set(4, 1, 1);
+  group.add(sprite);
+
+  scene.add(group);
+  carMeshes[id] = group;
+  return group;
+}
+
+function addLights() {
+  // Ambient
+  scene.add(new THREE.AmbientLight(0x334455, 0.6));
+
+  // Main stadium lights
+  const makeSpotlight = (x, z, color) => {
+    const light = new THREE.SpotLight(color, 2, 120, Math.PI / 4, 0.5);
+    light.position.set(x, ARENA.H - 1, z);
+    light.target.position.set(0, 0, 0);
+    light.castShadow = true;
+    light.shadow.mapSize.width = 512;
+    light.shadow.mapSize.height = 512;
+    scene.add(light);
+    scene.add(light.target);
+  };
+
+  makeSpotlight(ARENA.W/2-5, ARENA.D/2-15, 0xfff5e0);
+  makeSpotlight(-ARENA.W/2+5, ARENA.D/2-15, 0xfff5e0);
+  makeSpotlight(ARENA.W/2-5, -ARENA.D/2+15, 0xfff5e0);
+  makeSpotlight(-ARENA.W/2+5, -ARENA.D/2+15, 0xfff5e0);
+
+  // Blue team light
+  const blueLight = new THREE.PointLight(0x4db8ff, 1.5, 40);
+  blueLight.position.set(0, 8, -ARENA.D/2 + 10);
+  scene.add(blueLight);
+
+  // Orange team light
+  const orangeLight = new THREE.PointLight(0xff8c00, 1.5, 40);
+  orangeLight.position.set(0, 8, ARENA.D/2 - 10);
+  scene.add(orangeLight);
+}
+
+function setupKeyEvents() {
+  document.addEventListener('keydown', (e) => {
+    if (chatOpen || listeningFor) return;
+    if (e.code === bindings.camToggle) {
+      camMode = camMode === 'ball' ? 'car' : camMode === 'car' ? 'rear' : 'ball';
+    }
+    if (e.code === bindings.resetPos && socket) {
+      socket.emit('input', { resetPos: true });
+    }
+  });
+}
+
+// ══════════════════════════════════════════════════════════════════
+// ANIMATION LOOP
+// ══════════════════════════════════════════════════════════════════
+function animate() {
+  animFrame = requestAnimationFrame(animate);
+  const dt = clock.getDelta();
+
+  // Update ball
+  if (gameState.ball && ballMesh) {
+    const b = gameState.ball;
+    ballMesh.position.lerp(new THREE.Vector3(b.pos.x, b.pos.y, b.pos.z), 0.3);
+    // Spin ball based on velocity
+    if (b.vel) {
+      ballMesh.rotation.x += b.vel.z * dt * 0.3;
+      ballMesh.rotation.z -= b.vel.x * dt * 0.3;
+    }
+  }
+
+  // Update cars
+  const currentIds = new Set(Object.keys(gameState.players));
+  for (const [id, mesh] of Object.entries(carMeshes)) {
+    if (!currentIds.has(id)) { scene.remove(mesh); delete carMeshes[id]; }
+  }
+
+  for (const [id, pdata] of Object.entries(gameState.players)) {
+    const mesh = getOrCreateCarMesh(id, pdata.team);
+    if (pdata.pos) {
+      const target = new THREE.Vector3(pdata.pos.x, pdata.pos.y, pdata.pos.z);
+      mesh.position.lerp(target, 0.35);
+    }
+    if (pdata.rot) {
+      mesh.rotation.x = pdata.rot.x;
+      mesh.rotation.y = pdata.rot.y;
+      mesh.rotation.z = pdata.rot.z;
+    }
+    const flame = mesh.getObjectByName('flame');
+    if (flame) flame.visible = pdata.boost !== undefined && pdata.boost < 98 && false; // TODO: boost state
+  }
+
+  // Camera
+  updateCamera(dt);
+
+  // Minimap
+  drawMinimap();
+
+  renderer.render(scene, camera);
+}
+
+function updateCamera(dt) {
+  const myData = gameState.players[myId];
+  if (!myData || !myData.pos) return;
+
+  const carPos = new THREE.Vector3(myData.pos.x, myData.pos.y, myData.pos.z);
+  const ballPos = gameState.ball ? new THREE.Vector3(gameState.ball.pos.x, gameState.ball.pos.y, gameState.ball.pos.z) : carPos;
+
+  if (camMode === 'ball') {
+    // Ball cam - look at ball, position behind car
+    const carYaw = myData.rot ? myData.rot.y : 0;
+    const behindX = carPos.x + Math.sin(carYaw) * 12;
+    const behindZ = carPos.z + Math.cos(carYaw) * 12;
+    const targetCamPos = new THREE.Vector3(behindX, carPos.y + 6, behindZ);
+    camera.position.lerp(targetCamPos, 0.08);
+    camera.lookAt(ballPos.x, ballPos.y + 1, ballPos.z);
+  } else if (camMode === 'car') {
+    // Car cam - fixed offset behind car
+    const carYaw = myData.rot ? myData.rot.y : 0;
+    const dist = 14;
+    const targetCamPos = new THREE.Vector3(
+      carPos.x + Math.sin(carYaw) * dist,
+      carPos.y + 5,
+      carPos.z + Math.cos(carYaw) * dist
+    );
+    camera.position.lerp(targetCamPos, 0.1);
+    camera.lookAt(carPos.x, carPos.y + 1, carPos.z);
+  } else {
+    // Rear cam
+    const carYaw = myData.rot ? myData.rot.y : 0;
+    const targetCamPos = new THREE.Vector3(
+      carPos.x - Math.sin(carYaw) * 10,
+      carPos.y + 4,
+      carPos.z - Math.cos(carYaw) * 10
+    );
+    camera.position.lerp(targetCamPos, 0.1);
+    camera.lookAt(carPos.x, carPos.y + 1, carPos.z);
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════
+// HUD UPDATES
+// ══════════════════════════════════════════════════════════════════
+function updateHUD() {
+  // Scoreboard
+  document.getElementById('score-blue').textContent = gameState.score?.blue || 0;
+  document.getElementById('score-orange').textContent = gameState.score?.orange || 0;
+
+  // My car
+  const me = gameState.players[myId];
+  if (me) {
+    const boost = Math.round(me.boost || 0);
+    document.getElementById('boost-val').textContent = boost;
+    const ring = document.getElementById('boost-ring');
+    ring.style.background = `conic-gradient(#ff9800 ${boost * 3.6}deg, rgba(255,152,0,0.1) 0deg)`;
+
+    const speed = me.vel ? Math.round(Math.sqrt(me.vel.x**2 + me.vel.y**2 + me.vel.z**2) * 10) : 0;
+    document.getElementById('speed-val').textContent = speed;
+  }
+
+  updatePlayerList();
+}
+
+function updatePlayerList() {
+  const entries = document.getElementById('pl-entries');
+  entries.innerHTML = '';
+  for (const [id, p] of Object.entries(gameState.players)) {
+    const div = document.createElement('div');
+    div.className = 'pl-entry';
+    div.innerHTML = `<span class="pl-name ${p.team}">${p.name || id.slice(0,6)}${id===myId?' ★':''}</span>
+      <span class="pl-boost">${Math.round(p.boost||0)}⚡</span>`;
+    entries.appendChild(div);
+  }
+}
+
+function showGoalBanner(team) {
+  const banner = document.getElementById('goal-banner');
+  banner.textContent = '⚽ GOAL!';
+  banner.className = `show ${team}`;
+  setTimeout(() => { banner.className = ''; banner.style.display = 'none'; }, 3200);
+  banner.style.display = 'block';
+}
+
+// ══════════════════════════════════════════════════════════════════
+// MINIMAP
+// ══════════════════════════════════════════════════════════════════
+function drawMinimap() {
+  const mc = document.getElementById('minimap-canvas');
+  const ctx = mc.getContext('2d');
+  mc.width = 120; mc.height = 80;
+
+  ctx.fillStyle = '#0a1a0a';
+  ctx.fillRect(0, 0, 120, 80);
+
+  // Scale
+  const sx = (x) => (x / ARENA.W + 0.5) * 120;
+  const sz = (z) => (z / ARENA.D + 0.5) * 80;
+
+  // Goals
+  ctx.strokeStyle = '#0066ff'; ctx.lineWidth = 2;
+  ctx.strokeRect(sx(-9), 0, 18, 4);
+  ctx.strokeStyle = '#ff6600';
+  ctx.strokeRect(sx(-9), 76, 18, 4);
+
+  // Ball
+  if (gameState.ball) {
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(sx(gameState.ball.pos.x), sz(gameState.ball.pos.z), 4, 0, Math.PI*2);
+    ctx.fill();
+  }
+
+  // Cars
+  for (const [id, p] of Object.entries(gameState.players)) {
+    ctx.fillStyle = p.team === 'blue' ? '#4db8ff' : '#ff8c00';
+    ctx.beginPath();
+    ctx.arc(sx(p.pos?.x||0), sz(p.pos?.z||0), 3, 0, Math.PI*2);
+    ctx.fill();
+    if (id === myId) {
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════
+// CHAT
+// ══════════════════════════════════════════════════════════════════
+function openChat() {
+  chatOpen = true;
+  const input = document.getElementById('chat-input');
+  input.style.display = 'block';
+  input.focus();
+  input.addEventListener('keydown', function handler(e) {
+    if (e.key === 'Enter') {
+      sendChat();
+      input.removeEventListener('keydown', handler);
+    }
+    if (e.key === 'Escape') {
+      chatOpen = false;
+      input.removeEventListener('keydown', handler);
+    }
+  });
+}
+
+function sendChat() {
+  const input = document.getElementById('chat-input');
+  const msg = input.value.trim();
+  if (msg && socket) socket.emit('chat', msg);
+  input.value = '';
+  chatOpen = false;
+}
+
+function addChatMsg(name, msg, team) {
+  const msgs = document.getElementById('chat-messages');
+  const div = document.createElement('div');
+  div.className = 'chat-msg';
+  div.innerHTML = `<span class="chat-name ${team}">${name}:</span> ${msg}`;
+  msgs.appendChild(div);
+  while (msgs.children.length > 5) msgs.removeChild(msgs.firstChild);
+  setTimeout(() => div.remove(), 8000);
+}
+</script>
+</body>
+</html>
